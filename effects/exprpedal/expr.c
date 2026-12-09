@@ -1,0 +1,240 @@
+﻿/*
+ * expr.c -- ExprPedal: expression pedal -> any effect parameter (MS-70CDR ZDL).
+ *
+ * No PC, no SysEx: the ZDL reads the pedal byte, drives the animated LCD
+ * picture, and publishes settings at a FIXED address 0xC00F18A0 — the exact
+ * layout that worked in 0.21m. The CFW hook expr_bridge reads it directly
+ * (no ctx[3] indirection, which broke the parameter write in 0.22m).
+ *
+ * Config layout at 0xC00F18A0:
+ *   +0  active (0/1)
+ *   +4  slot     0..5
+ *   +8  param    OS param 3..11 (UI Knob1..Knob9 -> +2; 3=Knob1 .. 11=Knob9)
+ *   +12 min      0..100
+ *   +16 max      0..100
+ *   +20 curve    0/1/2
+ *   +24 smooth   0..20
+ *   +28 pedal     smoothed pedal byte 0..255
+ *   +32 throttle counter (owned by the hook)
+ *
+ * Knobs (UI 0..100, LineSel clones may arrive as 0..1):
+ *   Slot 0..5, Param 0..8 (Knob1..Knob9), Min 0..100, Max 0..100,
+ *   Smooth 0..20, Curve 0=linear / 1=log / 2=reverse log.
+ */
+
+#include <stdint.h>
+
+#include "../include/zoom_params.h"
+#include "exprpedal_params.h"
+
+#ifndef EXPR_AUDIO_FUNC
+#define EXPR_AUDIO_FUNC Fx_DYN_ExprPedal
+#endif
+
+#define EX_DO_PRAGMA(x) _Pragma(#x)
+#define EX_EXPAND_PRAGMA(x) EX_DO_PRAGMA(x)
+#define EX_CODE_SECTION(f) EX_EXPAND_PRAGMA(CODE_SECTION(f, ".audio"))
+
+EX_CODE_SECTION(EXPR_AUDIO_FUNC)
+
+#define ZDL_PTR(type, word) ((type)(uintptr_t)(word))
+
+#define EXPR_ENTRY_ADDR   0xC00F18A0u      /* active @+0, arena base @+4 */
+#define EX_ADC            (*(volatile uint8_t *)(uintptr_t)0xC00EF7BBu)
+
+#define EX_SM_X0     0.22675737f   /* 1 / (0.1 ms * 44100) */
+#define EX_LOG2E     1.44269504f
+#define EX_STATE_MAGIC 0x45585032u
+#define EX_STATE_VER   4u
+
+typedef struct ExState {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t initialized;
+    uint32_t slot;
+    uint32_t param;
+    uint32_t min;
+    uint32_t max;
+    uint32_t curve;
+    uint32_t smooth;
+    float g;              /* smoothed pedal 0..1 */
+    uint32_t frame;       /* frame currently on the LCD */
+    uint32_t shown;       /* 0 until the first copy */
+} ExState;
+
+typedef union { float f; uint32_t u; } ExBits;
+
+/* Animated screen frames (RLE blobs appended by the linker). */
+extern const uint32_t Expr_Frames[];
+extern uint32_t Expr_Pic[];
+#ifndef EXPR_FRAMES
+#define EXPR_FRAMES 8
+#endif
+#ifndef EXPR_PIC_WORDS
+#define EXPR_PIC_WORDS 0
+#endif
+
+#define EX_SLOT_SLOT   (EXPR_SLOT_SLOT)
+#define EX_PARAM_SLOT  (EXPR_PARAM_SLOT)
+#define EX_MIN_SLOT    (EXPR_MIN_SLOT)
+#define EX_MAX_SLOT    (EXPR_MAX_SLOT)
+#define EX_SM_SLOT     (EXPR_SMOOTH_SLOT)
+#define EX_CURVE_SLOT  (EXPR_CURVE_SLOT)
+
+/* UI value arrives as 0..100 (LineSel clones: 0..1). */
+EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_ui))
+static inline float ex_ui(float raw, float def_ui)
+{
+    if (!(raw >= 0.0f && raw <= 100.0f)) return def_ui;
+    if (raw <= 1.0f) return raw * 100.0f;
+    return raw;
+}
+
+/* 2^x on [-60,0] without math.h (duckjr dj_exp2). */
+EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_exp2))
+static inline float ex_exp2(float x)
+{
+    if (x < -60.0f) x = -60.0f;
+    if (x > 0.0f) x = 0.0f;
+    int32_t i = (int32_t)x;
+    if ((float)i > x) i -= 1;
+    float f = x - (float)i;
+    float p = 1.0f + f * (0.69606564f + f * (0.22449433f + f * 0.07944023f));
+    ExBits v;
+    v.u = ((uint32_t)(i + 127)) << 23;
+    return v.f * p;
+}
+
+/* Reciprocal without a runtime divf helper (safe on [-large,large]). */
+EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_rcp))
+static inline float ex_rcp(float x)
+{
+    ExBits u;
+    u.f = x;
+    u.u = 0x7EF311C3u - u.u;          /* seed ~1/x */
+    float r = u.f;
+    r = r * (2.0f - x * r);
+    r = r * (2.0f - x * r);
+    return r;
+}
+
+/* 0 linear, 1 logarithmic (v^2), 2 reverse logarithmic. */
+EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_apply_curve))
+static inline float ex_apply_curve(float v, uint32_t mode)
+{
+    if (mode == 1u) return v * v;
+    if (mode == 2u) { float t = 1.0f - v; return 1.0f - t * t; }
+    return v;
+}
+
+void EXPR_AUDIO_FUNC(unsigned int *ctx)
+{
+    /* Linker init guard: copy magicA into magicB on every block. */
+    unsigned int *magicSrc = ZDL_PTR(unsigned int *, ctx[12]);
+    unsigned int *magicDst = ZDL_PTR(unsigned int *, *(unsigned int *)ZDL_PTR(unsigned int *, ctx[11]));
+    *magicDst = *magicSrc;
+
+    volatile uint32_t *entry = ZDL_PTR(volatile uint32_t *, EXPR_ENTRY_ADDR);
+    float *params = ZDL_PTR(float *, ctx[1]);
+    if (params[0] < 0.5f) { entry[0] = 0u; return; }   /* bypass: stop */
+
+    /* Persistent state at the start of our own ctx[3] arena (duckjr convention). */
+    volatile unsigned int *arena_desc = ZDL_PTR(volatile unsigned int *, ctx[3]);
+    if (!arena_desc) return;
+    uintptr_t base = (uintptr_t)arena_desc[0];
+    if (base == 0u || (base & 3u) != 0u) return;
+    ExState *st = ZDL_PTR(ExState *, base);
+    if (st->magic != EX_STATE_MAGIC || st->version != EX_STATE_VER || !st->initialized) {
+        st->magic = EX_STATE_MAGIC;
+        st->version = EX_STATE_VER;
+        st->initialized = 1u;
+        st->slot = 0xFFFFFFFFu;
+        st->param = 0xFFFFFFFFu;
+        st->min = 0xFFFFFFFFu;
+        st->max = 0xFFFFFFFFu;
+        st->curve = 0xFFFFFFFFu;
+        st->smooth = 0xFFFFFFFFu;
+        st->g = 0.0f;
+        st->frame = 0xFFFFFFFFu;
+        st->shown = 0u;
+    }
+
+    float slotUi  = ex_ui(params[EX_SLOT_SLOT],  0.0f);
+    float paramUi = ex_ui(params[EX_PARAM_SLOT], 0.0f);
+    float minUi   = ex_ui(params[EX_MIN_SLOT],   0.0f);
+    float maxUi   = ex_ui(params[EX_MAX_SLOT], 100.0f);
+    float smUi    = ex_ui(params[EX_SM_SLOT],    8.0f);
+    float curveUi = ex_ui(params[EX_CURVE_SLOT], 0.0f);
+
+    if (maxUi < minUi) maxUi = minUi;
+    if (smUi > 20.0f) smUi = 20.0f;
+
+    uint32_t slot = (uint32_t)(int32_t)(slotUi + 0.5f);   /* code 0..5, GUI shows Slot1..6 */
+    if (slot > 5u) slot = 5u;
+    uint32_t knob = (uint32_t)(int32_t)(paramUi + 0.5f);   /* UI Knob1..Knob9 = 0..8 */
+    if (knob > 8u) knob = 8u;
+    uint32_t param = knob + 2u;        /* UI Knob1(idx0)->OS param 2 = target Knob1 */
+    uint32_t curve = (uint32_t)(int32_t)(curveUi + 0.5f);
+    if (curve > 2u) curve = 0u;
+    uint32_t lo   = (uint32_t)(int32_t)(minUi + 0.5f);
+    uint32_t hi   = (uint32_t)(int32_t)(maxUi + 0.5f);
+    uint32_t smth = (uint32_t)(int32_t)(smUi + 0.5f);
+
+    /* Publish settings only on change. The hook samples at ~80 Hz, so one
+     * dirty flag is enough; it clears it after reading. */
+    uint32_t dirty = 0u;
+    if (!st->shown || slot != st->slot || param != st->param ||
+        lo != st->min || hi != st->max || curve != st->curve || smth != st->smooth) {
+        st->slot = slot; st->param = param; st->min = lo;
+        st->max = hi; st->curve = curve; st->smooth = smth;
+        dirty = 1u;
+        st->shown = 1u;
+    }
+
+    /* Pedal byte -> Min/Max -> curve -> one-pole smoothing (for the picture). */
+    float raw = (float)EX_ADC * (1.0f / 255.0f);
+    float loF = lo * 0.01f;
+    float hiF = hi * 0.01f;
+    float span = hiF - loF;
+    if (span < 0.001f) span = 0.001f;
+    float v = (raw - loF) * ex_rcp(span);
+    if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
+    v = ex_apply_curve(v, curve);
+    float oct = smth * 0.45f;          /* 0..20 -> 0..9 octaves */
+    float alpha = EX_SM_X0 * ex_exp2(-oct);
+    st->g += alpha * (v - st->g);
+    if (st->g < 0.0f) st->g = 0.0f; else if (st->g > 1.0f) st->g = 1.0f;
+
+#if EXPR_PIC_WORDS > 0
+    /* Swap the LCD picture with the frame matching the pedal position. */
+    {
+        uint32_t fr = 0u;
+        if      (st->g >= 0.93f) fr = 7u;
+        else if (st->g >= 0.79f) fr = 6u;
+        else if (st->g >= 0.64f) fr = 5u;
+        else if (st->g >= 0.50f) fr = 4u;
+        else if (st->g >= 0.36f) fr = 3u;
+        else if (st->g >= 0.21f) fr = 2u;
+        else if (st->g >= 0.07f) fr = 1u;
+        if (fr != st->frame || !st->shown) {
+            const uint32_t *src = Expr_Frames + fr * (uint32_t)EXPR_PIC_WORDS;
+            for (uint32_t i = 0; i < (uint32_t)EXPR_PIC_WORDS; i++) Expr_Pic[i] = src[i];
+            st->frame = fr;
+            st->shown = 1u;
+        }
+    }
+#endif
+    /* Publish settings DIRECTLY at 0xC00F18A0 — layout that worked in 0.21m. */
+    entry[0] = 1u;                         /* active: publish last */
+    entry[1] = slot;
+    entry[2] = param;
+    entry[3] = lo;
+    entry[4] = hi;
+    entry[5] = curve;
+    entry[6] = smth;
+    /* float->int via 2^23 trick, no __c6xabi_fixfu helper. */
+    ExBits pb;
+    pb.f = st->g * 255.0f + 8388608.0f;       /* 2^23 */
+    entry[7] = pb.u - 0x4B000000u;            /* pedal byte 0..255 */
+    (void)dirty;                             /* no dirty flag needed in this layout */
+}
