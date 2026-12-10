@@ -191,8 +191,13 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         st->shown = 1u;
     }
 
-    /* Pedal byte -> Min/Max -> curve -> one-pole smoothing (for the picture). */
-    float raw = (float)EX_ADC * (1.0f / 255.0f);
+    /* Pedal byte -> truncated ADC -> Min/Max -> curve -> smoothing.
+     * The physical pedal never reaches the top of the ADC range: the last
+     * ~15% of codes (221..255) are clipped to 1.0, the rest 0..220 is mapped
+     * to 0..1. Min/Max knobs are applied afterwards and stay untouched. */
+    uint32_t adc = (uint32_t)EX_ADC;
+    if (adc > 220u) adc = 220u;
+    float raw = (float)adc * (1.0f / 220.0f);
     float loF = lo * 0.01f;
     float hiF = hi * 0.01f;
     float span = hiF - loF;
