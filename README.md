@@ -1,4 +1,4 @@
-# ExprPedal 0.30 (English)
+# ExprPedal 0.31 (English)
 
 Expression pedal controller for Zoom MS-70CDR (firmware 2.10, DialUp CFW 5.91+). The pedal turns an external expression pedal into a remote control for **any knob of any effect** in the patch. While you move the pedal, the effect also draws an animated pedal picture on the LCD.
 
@@ -58,7 +58,7 @@ MIT. The ZDL toolchain is MIT as well (ZoomMultistompZDL).
 
 ---
 
-# ExprPedal 0.30 (Русский)
+# ExprPedal 0.31 (Русский)
 
 Контроллер педали экспрессии для Zoom MS-70CDR (прошивка 2.10, DialUp CFW 5.91+). Эффект позволяет внешней педалью управлять **любой ручкой любого эффекта** в цепочке. Во время движения педали на экране рисуется анимированное изображение педали.
 

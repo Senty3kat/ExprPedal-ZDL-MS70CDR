@@ -207,8 +207,14 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     v = ex_apply_curve(v, curve);
     float oct = smth * 0.45f;          /* 0..20 -> 0..9 octaves */
     float alpha = EX_SM_X0 * ex_exp2(-oct);
-    st->g += alpha * (v - st->g);
-    if (st->g < 0.0f) st->g = 0.0f; else if (st->g > 1.0f) st->g = 1.0f;
+    if (v >= 1.0f) {
+        /* Full travel is a hard end stop: reach exactly 1.0 regardless of
+         * curve and smoothing, otherwise the last value is never attainable. */
+        st->g = 1.0f;
+    } else {
+        st->g += alpha * (v - st->g);
+        if (st->g < 0.0f) st->g = 0.0f; else if (st->g > 1.0f) st->g = 1.0f;
+    }
 
 #if EXPR_PIC_WORDS > 0
     /* Swap the LCD picture with the frame matching the pedal position. */
