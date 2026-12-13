@@ -249,17 +249,15 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     float loF = lo * 0.01f;
     float hiF = hi * 0.01f;
     float v = loF + shaped * (hiF - loF);   /* curve stays inside [Min, Max] */
-    /* Slew-rate smoothing: at Smooth=1 the output moves at most 1/4000 of
-     * full scale per audio block (5512 blocks/s), so a 0..4000 knob visits
-     * EVERY value without skipping; symmetric up and down. Smooth=0 means
-     * no limit at all (the raw staircase). Higher Smooth = smaller step =
-     * more lag. Full physical travel still snaps exactly to Max. */
-    if (raw >= 1.0f) {
-        st->g = hiF;
-    } else if (smth == 0u) {
+    /* Symmetric slew-rate smoothing. Smooth=1 crosses the full range in
+     * ~0.1 s, Smooth=7 in ~0.26 s, Smooth=20 in ~2 s. The step is identical
+     * up and down, including at the physical maximum — no snap: even Max is
+     * reached through the same ramp. Smooth=0 leaves the raw ADC staircase. */
+    if (smth == 0u) {
         st->g = v;                         /* no smoothing, visible staircase */
     } else {
-        float max_step = 0.00025f * ex_exp2(-0.2136f * (float)(smth - 1u));
+        /* max_step = 0.001814 * exp(-0.15767*(smth-1)) per audio block. */
+        float max_step = 0.00181422f * ex_exp2(-0.22741f * (float)(smth - 1u));
         float d = v - st->g;
         if (d >  max_step) d =  max_step;
         if (d < -max_step) d = -max_step;
