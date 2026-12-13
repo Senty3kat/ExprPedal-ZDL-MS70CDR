@@ -5,7 +5,7 @@
   "gid_comment": "0x01 = Dynamics, sForm family side.",
   "fxid": 517,
   "fxid_comment": "0x205. 501-516 ours/others; 517 free in stock, themanro dist and matujuice dist.",
-  "fxid_version": "0.33m",
+  "fxid_version": "0.34m",
   "fxid_version_comment": "Bump on every pedal build. History: C:\\zoom\\zdlnew\\ExprPedal_versions.txt.",
   "flags_byte": 1,
   "dsp_cost": 6.0,
@@ -26,13 +26,13 @@
       "name": "Min",
       "max": 100,
       "default": 0,
-      "comment": "Pedal value floor, 0..100 % -> 0..1 (heel position)."
+      "comment": "Bottom of the TARGET knob range, 0..100%. Pedal heel maps here."
     },
     {
       "name": "Max",
       "max": 100,
       "default": 100,
-      "comment": "Pedal value ceiling 0..100 %. Under 100 you lose the travel range but get headroom."
+      "comment": "Top of the TARGET knob range, 0..100%. Pedal toe maps here. Narrow range => finer control."
     },
     {
       "name": "Smooth",
@@ -42,9 +42,15 @@
     },
     {
       "name": "Curve",
-      "max": 2,
+      "max": 6,
       "default": 0,
-      "comment": "Pedal curve: 0 Linear, 1 Logarithmic (audio taper x²), 2 Reverse Log."
+      "comment": "0 Lin,1 Log,2 RLog,3 S,4 reverse S,5 Exp,6 reverse Exp"
+    },
+    {
+      "name": "Bias",
+      "max": 100,
+      "default": 50,
+      "comment": "Curve centre shift: 50 neutral, <50 faster start, >50 slower start"
     }
   ],
   "audio_func_name": "Fx_DYN_ExprPedal",

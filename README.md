@@ -1,4 +1,4 @@
-# ExprPedal 0.33 (English)
+# ExprPedal 0.34 (English)
 
 Expression pedal controller for Zoom MS-70CDR (firmware 2.10, DialUp CFW 5.91+). The pedal turns an external expression pedal into a remote control for **any knob of any effect** in the patch. While you move the pedal, the effect also draws an animated pedal picture on the LCD.
 
@@ -26,7 +26,8 @@ The user interface shows six parameters. Values below are the numbers you see on
 | Min | Pedal floor, 0..100 %. Heel position (or the lowest point) maps here. |
 | Max | Pedal ceiling, 0..100 %. Default 100. Toe position maps here. |
 | Smooth | Glide 0..20. Default 1. Higher values make the movement slower. |
-| Curve | 0 Linear, 1 Logarithmic (audio taper), 2 Reverse logarithmic. |
+| Curve | 0 Lin, 1 Log, 2 RLog, 3 S, 4 reverse S, 5 Exp, 6 reverse Exp — all stay inside Min/Max. |
+| Bias | Shifts the centre of any curve: 50 neutral, <50 faster at start, >50 slower at start. |
 
 ### How it works
 
@@ -58,7 +59,7 @@ MIT. The ZDL toolchain is MIT as well (ZoomMultistompZDL).
 
 ---
 
-# ExprPedal 0.33 (Русский)
+# ExprPedal 0.34 (Русский)
 
 Контроллер педали экспрессии для Zoom MS-70CDR (прошивка 2.10, DialUp CFW 5.91+). Эффект позволяет внешней педалью управлять **любой ручкой любого эффекта** в цепочке. Во время движения педали на экране рисуется анимированное изображение педали.
 
@@ -86,7 +87,8 @@ MIT. The ZDL toolchain is MIT as well (ZoomMultistompZDL).
 | Min | Нижняя граница педали, 0..100 %. Сюда приходит положение пятки. |
 | Max | Верхняя граница педали, 0..100 %, по умолчанию 100. Сюда приходит положение носка. |
 | Smooth | Сглаживание 0..20, по умолчанию 1. Чем больше — тем медленнее ход. |
-| Curve | 0 — линейная, 1 — логарифмическая, 2 — обратная логарифмическая. |
+| Curve | 0 Lin, 1 Log, 2 RLog, 3 S, 4 обратная S, 5 Exp, 6 обратная Exp — все внутри Min/Max. |
+| Bias | Сдвиг центра любой кривой: 50 — нейтрально, меньше — быстрее в начале, больше — медленнее. |
 
 ### Как это работает
 

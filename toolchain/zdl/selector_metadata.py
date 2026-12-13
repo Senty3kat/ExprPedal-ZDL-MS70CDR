@@ -110,7 +110,7 @@ SELECTORS={
  'ExprPedal':{
    'Slot':groups(['Slot%d'%i for i in range(1,7)],lambda r:r,5),
    'Param':groups(['Knob%d'%(i+1) for i in range(9)],lambda r:r,8),
-   'Curve':groups(['Lin','Log','RLog'],lambda r:r,2),
+   'Curve':groups(['Lin','Log','RLog','S','rS','Exp','rExp'],lambda r:r,6),
  },
 }
 def attach_selectors(effect):

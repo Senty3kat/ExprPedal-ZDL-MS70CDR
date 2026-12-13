@@ -57,6 +57,7 @@ typedef struct ExState {
     uint32_t max;
     uint32_t curve;
     uint32_t smooth;
+    uint32_t bias;
     float g;              /* smoothed pedal 0..1 */
     uint32_t frame;       /* frame currently on the LCD */
     uint32_t shown;       /* 0 until the first copy */
@@ -80,6 +81,7 @@ extern uint32_t Expr_Pic[];
 #define EX_MAX_SLOT    (EXPR_MAX_SLOT)
 #define EX_SM_SLOT     (EXPR_SMOOTH_SLOT)
 #define EX_CURVE_SLOT  (EXPR_CURVE_SLOT)
+#define EX_BIAS_SLOT   (EXPR_BIAS_SLOT)
 
 /* UI value arrives as 0..100 (LineSel clones: 0..1). */
 EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_ui))
@@ -90,12 +92,12 @@ static inline float ex_ui(float raw, float def_ui)
     return raw;
 }
 
-/* 2^x on [-60,0] without math.h (duckjr dj_exp2). */
+/* 2^x on [-150,4] without math.h (duckjr dj_exp2, extended range). */
 EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_exp2))
 static inline float ex_exp2(float x)
 {
-    if (x < -60.0f) x = -60.0f;
-    if (x > 0.0f) x = 0.0f;
+    if (x < -150.0f) x = -150.0f;
+    if (x > 4.0f) x = 4.0f;
     int32_t i = (int32_t)x;
     if ((float)i > x) i -= 1;
     float f = x - (float)i;
@@ -118,12 +120,44 @@ static inline float ex_rcp(float x)
     return r;
 }
 
-/* 0 linear, 1 logarithmic (v^2), 2 reverse logarithmic. */
+/* log2(x) for x in [1e-6, 16], no math.h. Mantissa series in t=(m-1)/(m+1). */
+EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_log2))
+static inline float ex_log2(float x)
+{
+    ExBits u;
+    u.f = x;
+    int32_t e = (int32_t)((u.u >> 23) & 0xFFu) - 127;
+    u.u = (u.u & 0x007FFFFFu) | 0x3F800000u;   /* mantissa m in [1,2) */
+    float m = u.f;
+    float t = (m - 1.0f) * ex_rcp(m + 1.0f);
+    float t2 = t * t;
+    float p = t * (1.0f + t2 * (0.33333333f + t2 * (0.2f + t2 * 0.14285714f)));
+    return (float)e + 2.88539008f * p;
+}
+
+/* x^k for x in [0,1], k in [0.35,2.8], via 2^(k*log2(x)). */
+EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_pow01))
+static inline float ex_pow01(float x, float k)
+{
+    if (x <= 0.0f) return 0.0f;
+    if (x >= 1.0f) return 1.0f;
+    return ex_exp2(k * ex_log2(x));
+}
+
+/* Curves 0..6:
+ * 0 Lin, 1 Log (v^2), 2 RLog (1-(1-v)^2),
+ * 3 S (smoothstep), 4 reverse S, 5 Exp, 6 reverse Exp.
+ * All map 0->0 and 1->1 exactly, so Min/Max stay the true endpoints. */
 EX_DO_PRAGMA(FUNC_ALWAYS_INLINE(ex_apply_curve))
 static inline float ex_apply_curve(float v, uint32_t mode)
 {
+    float t;
     if (mode == 1u) return v * v;
-    if (mode == 2u) { float t = 1.0f - v; return 1.0f - t * t; }
+    if (mode == 2u) { t = 1.0f - v; return 1.0f - t * t; }
+    if (mode == 3u) return v * v * (3.0f - 2.0f * v);                 /* S */
+    if (mode == 4u) { t = 1.0f - v; return 1.0f - t * t * (3.0f - 2.0f * t); } /* reverse S */
+    if (mode == 5u) { t = ex_exp2(4.0f * v); return (t - 1.0f) * (1.0f / 15.0f); } /* Exp */
+    if (mode == 6u) { t = ex_exp2(4.0f * (1.0f - v)); return (16.0f - t) * (1.0f / 15.0f); } /* reverse Exp */
     return v;
 }
 
@@ -154,6 +188,7 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         st->max = 0xFFFFFFFFu;
         st->curve = 0xFFFFFFFFu;
         st->smooth = 0xFFFFFFFFu;
+        st->bias = 0xFFFFFFFFu;
         st->g = 0.0f;
         st->frame = 0xFFFFFFFFu;
         st->shown = 0u;
@@ -165,8 +200,9 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     float maxUi   = ex_ui(params[EX_MAX_SLOT], 100.0f);
     float smUi    = ex_ui(params[EX_SM_SLOT],    8.0f);
     float curveUi = ex_ui(params[EX_CURVE_SLOT], 0.0f);
+    float biasUi  = ex_ui(params[EX_BIAS_SLOT], 50.0f);
 
-    if (maxUi < minUi) maxUi = minUi;
+    /* Min > Max means inverted travel (remap runs downwards). */
     if (smUi > 20.0f) smUi = 20.0f;
 
     uint32_t slot = (uint32_t)(int32_t)(slotUi + 0.5f);   /* code 0..5, GUI shows Slot1..6 */
@@ -175,18 +211,22 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     if (knob > 8u) knob = 8u;
     uint32_t param = knob + 2u;        /* UI Knob1(idx0)->OS param 2 = target Knob1 */
     uint32_t curve = (uint32_t)(int32_t)(curveUi + 0.5f);
-    if (curve > 2u) curve = 0u;
+    if (curve > 6u) curve = 0u;
     uint32_t lo   = (uint32_t)(int32_t)(minUi + 0.5f);
     uint32_t hi   = (uint32_t)(int32_t)(maxUi + 0.5f);
     uint32_t smth = (uint32_t)(int32_t)(smUi + 0.5f);
+    uint32_t bias = (uint32_t)(int32_t)(biasUi + 0.5f);
+    if (bias > 100u) bias = 100u;
 
     /* Publish settings only on change. The hook samples at ~80 Hz, so one
      * dirty flag is enough; it clears it after reading. */
     uint32_t dirty = 0u;
     if (!st->shown || slot != st->slot || param != st->param ||
-        lo != st->min || hi != st->max || curve != st->curve || smth != st->smooth) {
+        lo != st->min || hi != st->max || curve != st->curve ||
+        smth != st->smooth || bias != st->bias) {
         st->slot = slot; st->param = param; st->min = lo;
         st->max = hi; st->curve = curve; st->smooth = smth;
+        st->bias = bias;
         dirty = 1u;
         st->shown = 1u;
     }
@@ -200,7 +240,12 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     uint32_t adc = (uint32_t)EX_ADC;
     if (adc > 200u) adc = 200u;
     float raw = (float)adc * (1.0f / 200.0f);
-    float shaped = ex_apply_curve(raw, curve);
+    float shaped;
+    /* Bias shifts the centre of ANY curve: exponent k = 2^((bias-50)/50*log2(4)).
+     * Bias=50 -> k=1 (unchanged); 0 -> 0.35 (faster at start), 100 -> 2.8. */
+    float k = ex_exp2(((float)bias - 50.0f) * 0.028f);
+    shaped = ex_pow01(raw, k);
+    shaped = ex_apply_curve(shaped, curve);
     float loF = lo * 0.01f;
     float hiF = hi * 0.01f;
     float v = loF + shaped * (hiF - loF);   /* curve stays inside [Min, Max] */
