@@ -249,15 +249,21 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     float loF = lo * 0.01f;
     float hiF = hi * 0.01f;
     float v = loF + shaped * (hiF - loF);   /* curve stays inside [Min, Max] */
-    float oct = smth * 0.45f;          /* 0..20 -> 0..9 octaves */
-    float alpha = EX_SM_X0 * ex_exp2(-oct);
+    /* Slew-rate smoothing: at Smooth=1 the output moves at most 1/4000 of
+     * full scale per audio block (5512 blocks/s), so a 0..4000 knob visits
+     * EVERY value without skipping; symmetric up and down. Smooth=0 means
+     * no limit at all (the raw staircase). Higher Smooth = smaller step =
+     * more lag. Full physical travel still snaps exactly to Max. */
     if (raw >= 1.0f) {
-        /* Full physical travel is a hard end stop: reach exactly Max (hiF)
-         * regardless of curve and smoothing, otherwise the top of the
-         * selected output range is never attainable. */
         st->g = hiF;
+    } else if (smth == 0u) {
+        st->g = v;                         /* no smoothing, visible staircase */
     } else {
-        st->g += alpha * (v - st->g);
+        float max_step = 0.00025f * ex_exp2(-0.2136f * (float)(smth - 1u));
+        float d = v - st->g;
+        if (d >  max_step) d =  max_step;
+        if (d < -max_step) d = -max_step;
+        st->g += d;
         if (st->g < 0.0f) st->g = 0.0f; else if (st->g > 1.0f) st->g = 1.0f;
     }
 
