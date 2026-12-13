@@ -191,26 +191,26 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         st->shown = 1u;
     }
 
-    /* Pedal byte -> truncated ADC -> Min/Max -> curve -> smoothing.
+    /* Pedal byte -> truncated ADC -> curve -> Min/Max -> smoothing.
      * The physical pedal never reaches the top of the ADC range: the last
      * ~15% of codes (221..255) are clipped to 1.0, the rest 0..220 is mapped
-     * to 0..1. Min/Max knobs are applied afterwards and stay untouched. */
+     * to 0..1. The curve shapes the pedal travel first; Min/Max then set the
+     * OUTPUT range of the target knob (0..1 = 0..100% of that knob), so a
+     * narrow range gives finer resolution over the full pedal travel. */
     uint32_t adc = (uint32_t)EX_ADC;
     if (adc > 220u) adc = 220u;
     float raw = (float)adc * (1.0f / 220.0f);
+    float v = ex_apply_curve(raw, curve);
     float loF = lo * 0.01f;
     float hiF = hi * 0.01f;
-    float span = hiF - loF;
-    if (span < 0.001f) span = 0.001f;
-    float v = (raw - loF) * ex_rcp(span);
-    if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
-    v = ex_apply_curve(v, curve);
+    v = loF + v * (hiF - loF);   /* map full pedal travel into [Min, Max] */
     float oct = smth * 0.45f;          /* 0..20 -> 0..9 octaves */
     float alpha = EX_SM_X0 * ex_exp2(-oct);
-    if (v >= 1.0f) {
-        /* Full travel is a hard end stop: reach exactly 1.0 regardless of
-         * curve and smoothing, otherwise the last value is never attainable. */
-        st->g = 1.0f;
+    if (raw >= 1.0f) {
+        /* Full physical travel is a hard end stop: reach exactly Max (hiF)
+         * regardless of curve and smoothing, otherwise the top of the
+         * selected output range is never attainable. */
+        st->g = hiF;
     } else {
         st->g += alpha * (v - st->g);
         if (st->g < 0.0f) st->g = 0.0f; else if (st->g > 1.0f) st->g = 1.0f;
