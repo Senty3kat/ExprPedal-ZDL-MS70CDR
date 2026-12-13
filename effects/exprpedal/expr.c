@@ -192,18 +192,18 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
     }
 
     /* Pedal byte -> truncated ADC -> curve -> Min/Max -> smoothing.
-     * The physical pedal never reaches the top of the ADC range: the last
-     * ~15% of codes (221..255) are clipped to 1.0, the rest 0..220 is mapped
-     * to 0..1. The curve shapes the pedal travel first; Min/Max then set the
-     * OUTPUT range of the target knob (0..1 = 0..100% of that knob), so a
-     * narrow range gives finer resolution over the full pedal travel. */
+     * The physical pedal never reaches the top of the ADC range: codes above
+     * 200 are clipped to 200, the rest 0..200 is mapped to 0..1. The curve
+     * shapes the pedal travel inside 0..1; Min/Max then map that into the
+     * OUTPUT range of the target knob, so the curve always stays entirely
+     * inside [Min, Max] and a narrow range gives finer resolution. */
     uint32_t adc = (uint32_t)EX_ADC;
-    if (adc > 220u) adc = 220u;
-    float raw = (float)adc * (1.0f / 220.0f);
-    float v = ex_apply_curve(raw, curve);
+    if (adc > 200u) adc = 200u;
+    float raw = (float)adc * (1.0f / 200.0f);
+    float shaped = ex_apply_curve(raw, curve);
     float loF = lo * 0.01f;
     float hiF = hi * 0.01f;
-    v = loF + v * (hiF - loF);   /* map full pedal travel into [Min, Max] */
+    float v = loF + shaped * (hiF - loF);   /* curve stays inside [Min, Max] */
     float oct = smth * 0.45f;          /* 0..20 -> 0..9 octaves */
     float alpha = EX_SM_X0 * ex_exp2(-oct);
     if (raw >= 1.0f) {
