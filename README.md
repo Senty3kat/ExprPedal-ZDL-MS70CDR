@@ -1,4 +1,4 @@
-# ExprPedal 0.36 (English)
+# ExprPedal 0.37 (English)
 
 Expression pedal controller for Zoom MS-70CDR (firmware 2.10, DialUp CFW 5.91+). The pedal turns an external expression pedal into a remote control for **any knob of any effect** in the patch. While you move the pedal, the effect also draws an animated pedal picture on the LCD.
 
@@ -32,7 +32,7 @@ The user interface shows six parameters. Values below are the numbers you see on
 ### How it works
 
 - The expression pedal is read from the battery ADC at 62.5 Hz (DialUp hook). The ZDL filters it and draws one of eight LCD frames — the animation is smooth and independent of parameter writes.
-- The ZDL publishes its settings at the fixed address `0xC00F18A0` and never calls firmware. The `dialup-expr` hook in the UI task applies the value with `FX_PARAM_DESC -> SEM_PEND -> FX_SET_PARAM -> SEM_POST -> UI_REFRESH -> EVENT_POST`, throttled to 1 of 8 ticks (~8 Hz). A non-blocking semaphore keeps the button queue responsive.
+- The ZDL publishes its settings at `0xC00F18A0` once per 88 audio blocks (62.5 Hz, matching the ADC rate) and never calls firmware. The `dialup-expr` hook in the UI task applies the value with `FX_PARAM_DESC -> SEM_PEND -> FX_SET_PARAM -> SEM_POST -> UI_REFRESH -> EVENT_POST`, throttled to 1 of 8 ticks (~8 Hz). A non-blocking semaphore keeps the button queue responsive.
 - Calling firmware from the ZDL audio callback crashes the pedal on selection of an effect; the UI task is the same context used by the stock SysEx 0x31 handler.
 
 ## Building from source
@@ -59,7 +59,7 @@ MIT. The ZDL toolchain is MIT as well (ZoomMultistompZDL).
 
 ---
 
-# ExprPedal 0.36 (Русский)
+# ExprPedal 0.37 (Русский)
 
 Контроллер педали экспрессии для Zoom MS-70CDR (прошивка 2.10, DialUp CFW 5.91+). Эффект позволяет внешней педалью управлять **любой ручкой любого эффекта** в цепочке. Во время движения педали на экране рисуется анимированное изображение педали.
 
@@ -93,7 +93,7 @@ MIT. The ZDL toolchain is MIT as well (ZoomMultistompZDL).
 ### Как это работает
 
 - Педаль читается через АЦП батареи с частотой 62,5 Гц (хук DialUp). ZDL сглаживает значение и рисует один из восьми кадров на ЖК — анимация плавная и не зависит от записи параметра.
-- ZDL публикует настройки по фиксированному адресу `0xC00F18A0` и не вызывает прошивку. Хук `dialup-expr` в UI-задаче применяет значение через `FX_PARAM_DESC -> SEM_PEND -> FX_SET_PARAM -> SEM_POST -> UI_REFRESH -> EVENT_POST`, не чаще 1 раза в 8 тиков (~8 Гц). Неблокирующий семафор не забивает очередь кнопок.
+- ZDL публикует настройки по `0xC00F18A0` раз в 88 аудиоблоков (62,5 Гц, как опрос АЦП) и не вызывает прошивку. Хук `dialup-expr` в UI-задаче применяет значение через `FX_PARAM_DESC -> SEM_PEND -> FX_SET_PARAM -> SEM_POST -> UI_REFRESH -> EVENT_POST`, не чаще 1 раза в 8 тиков (~8 Гц). Неблокирующий семафор не забивает очередь кнопок.
 - Вызов прошивки из аудио-колбэка ZDL приводит к крашу при выборе эффекта; UI-задача — тот же контекст, что и у стокового обработчика SysEx 0x31.
 
 ## Сборка из исходников

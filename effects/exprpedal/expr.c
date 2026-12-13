@@ -58,6 +58,7 @@ typedef struct ExState {
     uint32_t curve;
     uint32_t smooth;
     uint32_t bias;
+    uint32_t tick;        /* block counter for config publishing */
     float g;              /* smoothed pedal 0..1 */
     uint32_t frame;       /* frame currently on the LCD */
     uint32_t shown;       /* 0 until the first copy */
@@ -189,6 +190,7 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         st->curve = 0xFFFFFFFFu;
         st->smooth = 0xFFFFFFFFu;
         st->bias = 0xFFFFFFFFu;
+        st->tick = 0u;
         st->g = 0.0f;
         st->frame = 0xFFFFFFFFu;
         st->shown = 0u;
@@ -284,17 +286,22 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         }
     }
 #endif
-    /* Publish settings DIRECTLY at 0xC00F18A0 — layout that worked in 0.21m. */
-    entry[0] = 1u;                         /* active: publish last */
-    entry[1] = slot;
-    entry[2] = param;
-    entry[3] = lo;
-    entry[4] = hi;
-    entry[5] = curve;
-    entry[6] = smth;
-    /* float->int via 2^23 trick, no __c6xabi_fixfu helper. */
-    ExBits pb;
-    pb.f = st->g * 255.0f + 8388608.0f;       /* 2^23 */
-    entry[7] = pb.u - 0x4B000000u;            /* pedal byte 0..255 */
-    (void)dirty;                             /* no dirty flag needed in this layout */
+    /* Publish at 0xC00F18A0 only once per 88 audio blocks (5512/88 = 62.5 Hz),
+     * exactly the ADC poll rate. The hook cannot read faster than that, so
+     * writing every block wasted bus cycles. ADC read and slew stay per block. */
+    if ((st->tick & 87u) == 0u) {
+        entry[0] = 1u;                       /* active: publish last */
+        entry[1] = slot;
+        entry[2] = param;
+        entry[3] = lo;
+        entry[4] = hi;
+        entry[5] = curve;
+        entry[6] = smth;
+        /* float->int via 2^23 trick, no __c6xabi_fixfu helper. */
+        ExBits pb;
+        pb.f = st->g * 255.0f + 8388608.0f;   /* 2^23 */
+        entry[7] = pb.u - 0x4B000000u;        /* pedal byte 0..255 */
+    }
+    st->tick++;
+    (void)dirty;
 }
