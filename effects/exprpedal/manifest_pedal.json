@@ -5,7 +5,7 @@
   "gid_comment": "0x01 = Dynamics, sForm family side.",
   "fxid": 517,
   "fxid_comment": "0x205. 501-516 ours/others; 517 free in stock, themanro dist and matujuice dist.",
-  "fxid_version": "0.39m",
+  "fxid_version": "0.40m",
   "fxid_version_comment": "Bump on every pedal build. History: C:\\zoom\\zdlnew\\ExprPedal_versions.txt.",
   "flags_byte": 1,
   "dsp_cost": 6.0,
