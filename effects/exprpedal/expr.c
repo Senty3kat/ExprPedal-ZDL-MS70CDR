@@ -45,8 +45,7 @@ EX_CODE_SECTION(EXPR_AUDIO_FUNC)
 #define EX_SM_X0     0.22675737f   /* 1 / (0.1 ms * 44100) */
 #define EX_LOG2E     1.44269504f
 #define EX_STATE_MAGIC 0x45585032u
-#define EX_STATE_VER   5u
-#define EX_FRAMES_OFF  0x1000u      /* arena: cached copy of all 8 RLE frames */
+#define EX_STATE_VER   4u
 
 typedef struct ExState {
     uint32_t magic;
@@ -195,20 +194,6 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         st->g = 0.0f;
         st->frame = 0xFFFFFFFFu;
         st->shown = 0u;
-#if EXPR_PIC_WORDS > 0
-        /* Vocowder pattern: copy all RLE frames from .const into our arena
-         * once at init, so the audio callback never reads .const tables.
-         * Only Expr_Pic (the firmware's live screen) stays in .const. */
-        {
-            volatile uint32_t *dst = (volatile uint32_t *)(base + EX_FRAMES_OFF);
-            for (uint32_t f = 0u; f < (uint32_t)EXPR_FRAMES; f++) {
-                const uint32_t *src = Expr_Frames + f * (uint32_t)EXPR_PIC_WORDS;
-                for (uint32_t w = 0u; w < (uint32_t)EXPR_PIC_WORDS; w++) {
-                    dst[f * (uint32_t)EXPR_PIC_WORDS + w] = src[w];
-                }
-            }
-        }
-#endif
     }
 
     float slotUi  = ex_ui(params[EX_SLOT_SLOT],  0.0f);
@@ -294,8 +279,7 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         else if (st->g >= 0.21f) fr = 2u;
         else if (st->g >= 0.07f) fr = 1u;
         if (fr != st->frame || !st->shown) {
-            const uint32_t *src = (const uint32_t *)(base + EX_FRAMES_OFF)
-                                + fr * (uint32_t)EXPR_PIC_WORDS;
+            const uint32_t *src = Expr_Frames + fr * (uint32_t)EXPR_PIC_WORDS;
             for (uint32_t i = 0; i < (uint32_t)EXPR_PIC_WORDS; i++) Expr_Pic[i] = src[i];
             st->frame = fr;
             st->shown = 1u;
