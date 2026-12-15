@@ -15,6 +15,8 @@ Version 0.29: the ZDL file is at the repository root, sources are in `effects/`.
 5. Select the target slot and knob (see below), then move the expression pedal. The target knob redraws on screen as it moves.
 6. If the pedal hangs: power off, hold the left knob, power on, All Initialize, footswitch.
 
+Hardware wiring (TRS jack, ADC pins, diode/resistor): see [docs/HARDWARE_MOD.md](docs/HARDWARE_MOD.md).
+
 ## Knobs
 
 The user interface shows six parameters. Values below are the numbers you see on the pedal.
