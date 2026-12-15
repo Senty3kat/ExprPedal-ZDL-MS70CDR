@@ -50,3 +50,4 @@ ExprPedal.png кладётся рядом с ExprPedal.ZDL — это превь
 0.37m  Конфиг по 0xC00F18A0 пишется раз в 88 аудиоблоков (= 62.5 Гц, частота опроса АЦП) вместо каждого блока — экономия обращений к памяти в 88 раз. Чтение АЦП и slew остаются на каждом блоке (5512 Гц).
 0.39m  Убрано штатное окошко первой ручки на Play-экране: image_info_knob_count=0 и header_words=(28,17). Эмулятор это не отрисовывает, проверка на железе.
 0.40m  По образцу Vocowder: все 8 RLE-кадров копируются из .const в ctx[3] арену один раз при инициализации (base+0x1000); аудио читает кадры только из арены. Expr_Pic (живой экран) остаётся в .const. state_ver 4->5.
+0.41m  Volume-pedal mode: esli vybrannyiz slot = soi slot (ctx[0]), vybrannyiz knob ignoriruetsya i pedal stanovitsya prostoĭ pedalyu gromkosti (gain 0..1 na ctx[5], 8L+8R). CFW-konfig active=0, chtoby ne krutit sobstvennuyu ruchku. V obichnom rezhime zvuk ne trogaetsya.

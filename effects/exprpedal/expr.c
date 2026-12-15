@@ -172,6 +172,8 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
 
     volatile uint32_t *entry = ZDL_PTR(volatile uint32_t *, EXPR_ENTRY_ADDR);
     float *params = ZDL_PTR(float *, ctx[1]);
+    float *fxBuf  = ZDL_PTR(float *, ctx[5]);         /* in-place audio, 8L+8R */
+    uint32_t ownSlot = (uint32_t)ctx[0];              /* slot this effect lives in */
     if (params[0] < 0.5f) { entry[0] = 0u; return; }   /* bypass: stop */
 
     /* Persistent state at the start of our own ctx[3] arena (duckjr convention). */
@@ -280,6 +282,17 @@ void EXPR_AUDIO_FUNC(unsigned int *ctx)
         if (d < -max_step) d = -max_step;
         st->g += d;
         if (st->g < 0.0f) st->g = 0.0f; else if (st->g > 1.0f) st->g = 1.0f;
+    }
+
+    /* Volume-pedal mode: if the selected target slot is our own slot, the
+     * chosen knob is ignored and the pedal becomes a plain volume pedal.
+     * Gain is the smoothed value 0..1 (0 = silence, 1 = unity). The firmware
+     * config stays inactive so its hook never turns our own knob. */
+    if (slot == ownSlot) {
+        int s;
+        for (s = 0; s < 16; s++) fxBuf[s] *= st->g;
+        entry[0] = 0u;                         /* stop the CFW hook */
+        return;                                /* skip picture swap + config publish */
     }
 
 #if EXPR_PIC_WORDS > 0
