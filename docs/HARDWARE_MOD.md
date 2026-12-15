@@ -5,7 +5,13 @@ expression pedal is wired into the battery ADC input of the MS-70CDR. No
 firmware change is needed for the wiring itself - the `dialup-expr` hook in
 DialUp CFW reads the ADC and publishes the value at `0xC00EF7BB`.
 
-> Photos of the actual installation will be added later.
+![Tip wired to ADC pin 3](pin3.jpg)
+
+*Photo: the yellow arrow marks **Pin 3 (AIN)** of the ADC chip where the Tip wire is soldered.*
+
+![GND pad on the small board next to the input jack](gnd_power.jpg)
+
+*Photo: the GND pad on the small board next to the input jack where the ground wire is soldered.*
 
 ---
 
