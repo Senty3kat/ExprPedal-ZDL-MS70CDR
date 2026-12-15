@@ -11,7 +11,7 @@ DialUp CFW reads the ADC and publishes the value at `0xC00EF7BB`.
 
 ![GND pad on the small board next to the input jack](gnd_power.jpg)
 
-*Photo: the GND pad on the small board next to the input jack where the ground wire is soldered.*
+*Photo: on the small board next to the input jack, both pads are marked — the red "+" is +3.3 V and the black dot with "GND" is ground. These are the points where the Ring (+3.3 V) and Sleeve (GND) wires are soldered.*
 
 ---
 
