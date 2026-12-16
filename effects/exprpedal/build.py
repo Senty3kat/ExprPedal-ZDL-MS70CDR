@@ -36,8 +36,8 @@ CFLAGS = [
     f"--include_path={TI_ROOT}/include",
 ]
 
-KNOBS = [(2, 14, 48)]          # one value box, like XDuck / sForm / DuckJr
-BOX = (2, 48, 24, 64)          # keep the value box area clear (x0, y0, x1, y1)
+KNOBS = []                     # no value-box overlay: full-screen pedal art on Play
+BOX = (2, 48, 24, 64)          # unused when KNOBS is empty (kept for reference)
 
 EXPR_FRAMES = 8                # pedal position: heel down -> middle -> toe down
 
@@ -201,6 +201,8 @@ def main() -> None:
         dsp_cost=manifest.get("dsp_cost", 20.0),
         knob_positions=KNOBS,
         allow_fewer_knob_boxes=True,
+        image_info_knob_count=0,       # no Play-screen knob boxes (firmware draws none)
+        image_info_header_words=(28, 17),  # LineSel pattern for zero visible knobs
         use_object_edit_handlers=False,
         synthesize_linesel_edit_handlers=True,
         synth_edit_start_index=2,
